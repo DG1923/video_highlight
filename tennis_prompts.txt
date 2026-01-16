@@ -1,0 +1,54 @@
+# Tennis Highlight Prompts
+# Detailed prompts for better highlight detection
+
+# Rally types
+long rally with many shots
+short intense rally
+baseline rally
+net play rally
+cross-court rally
+down-the-line rally
+
+# Shot types
+powerful serve
+ace serve
+return winner
+volley winner
+overhead smash
+drop shot
+lob shot
+passing shot
+backhand winner
+forehand winner
+
+# Game moments
+break point
+match point
+set point
+game point
+deuce point
+advantage point
+
+# Player actions
+player celebration
+fist pump
+player arguing with referee
+player frustrated
+player taking break
+towel time
+
+# Court events
+ball bouncing twice
+net cord
+ball out
+ball in
+line call challenge
+hawkeye review
+
+# Excitement indicators
+crowd cheering loudly
+crowd standing ovation
+exciting moment
+tense moment
+momentum shift
+comeback moment

@@ -202,3 +202,54 @@ class SimilarityScorer:
                     })
         
         return peaks
+
+    def find_peaks_scipy(
+        self,
+        scores: np.ndarray,
+        timestamps: List[float],
+        min_distance: int = 30,
+        prominence: float = 0.015,
+        threshold: float = 0.12,
+    ) -> List[dict]:
+        """
+        Find peaks using scipy for better highlight detection.
+        
+        This is the improved v2.0 peak detection that finds more highlights
+        by using lower thresholds and prominence-based detection.
+        
+        Args:
+            scores: Array of shape [num_frames]
+            timestamps: List of frame timestamps
+            min_distance: Minimum frames between peaks (~30s at 1fps)
+            prominence: Minimum "prominence" of peaks (how much they stand out)
+            threshold: Minimum absolute score for a peak
+            
+        Returns:
+            List of peak info dicts with frame, timestamp, score, prominence
+        """
+        from scipy.signal import find_peaks as scipy_find_peaks
+        
+        # Find peaks with scipy
+        peak_indices, properties = scipy_find_peaks(
+            scores,
+            distance=min_distance,
+            prominence=prominence,
+            height=threshold,
+        )
+        
+        peaks = []
+        for i, idx in enumerate(peak_indices):
+            peaks.append({
+                "frame": int(idx),
+                "timestamp": float(timestamps[idx]),
+                "score": float(scores[idx]),
+                "prominence": float(properties["prominences"][i]),
+            })
+        
+        # Sort by score descending
+        peaks.sort(key=lambda x: x["score"], reverse=True)
+        
+        logger.info(f"Found {len(peaks)} peaks with scipy (threshold={threshold}, prominence={prominence})")
+        
+        return peaks
+

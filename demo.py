@@ -72,8 +72,13 @@ Examples:
     parser.add_argument(
         "--threshold", "-t",
         type=float,
-        default=0.25,
-        help="Minimum score threshold (default: 0.25)"
+        default=0.12,  # v2.0: lowered from 0.25
+        help="Minimum score threshold (default: 0.12)"
+    )
+    parser.add_argument(
+        "--use-audio",
+        action="store_true",
+        help="Enable audio analysis for crowd cheering detection (v2.0)"
     )
     parser.add_argument(
         "--output", "-o",
@@ -100,13 +105,15 @@ Examples:
     
     setup_logging(args.verbose)
     
-    # Create config
+    # Create config with v2.0 defaults
     config = PipelineConfig(
         sample_fps=args.fps,
         model_name=args.model,
         device=args.device,
+        selection_method="peak",  # v2.0: use peak detection
         selector_top_k=args.top_k,
         threshold=args.threshold,
+        use_audio=args.use_audio,  # v2.0: audio analysis
     )
     
     # Initialize pipeline

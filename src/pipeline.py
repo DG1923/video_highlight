@@ -17,6 +17,7 @@ from .video_loader import VideoLoader, VideoMetadata
 from .clip_encoder import CLIPEncoder, EncoderConfig
 from .similarity_scorer import SimilarityScorer, ScorerConfig
 from .highlight_selector import HighlightSelector, SelectorConfig, Highlight
+from .audio_analyzer import AudioAnalyzer
 
 logger = logging.getLogger(__name__)
 
@@ -39,14 +40,20 @@ class PipelineConfig:
     scorer_top_k: int = 3
     smoothing_kernel_size: int = 3
     
-    # Selector settings
-    selection_method: str = "top_k"
+    # Selector settings (v2.0 defaults)
+    selection_method: str = "peak"  # Changed from "top_k"
     selector_top_k: int = 10
-    threshold: float = 0.25
+    threshold: float = 0.12  # Lowered from 0.25
     time_budget: float = 300.0
-    min_duration: float = 2.0
-    max_duration: float = 30.0
-    merge_gap: float = 2.0
+    min_duration: float = 3.0  # Increased from 2.0
+    max_duration: float = 20.0  # Reduced from 30.0
+    merge_gap: float = 0.5  # Reduced from 2.0
+    peak_distance: int = 30  # v2.0: frames between peaks
+    peak_prominence: float = 0.015  # v2.0: peak prominence
+    
+    # Audio analysis (v2.0)
+    use_audio: bool = False  # Enable audio analysis
+    audio_weight: float = 0.3  # Audio fusion weight (0.3 = 30% audio, 70% visual)
 
 
 @dataclass
@@ -122,10 +129,15 @@ class HighlightPipeline:
             min_duration=self.config.min_duration,
             max_duration=self.config.max_duration,
             merge_gap=self.config.merge_gap,
+            peak_distance=self.config.peak_distance,
+            peak_prominence=self.config.peak_prominence,
         )
         self.selector = HighlightSelector(selector_config)
         
-        logger.info("Highlight pipeline initialized")
+        # Audio analyzer (v2.0)
+        self.audio_analyzer = AudioAnalyzer() if self.config.use_audio else None
+        
+        logger.info(f"Highlight pipeline initialized (audio={'enabled' if self.config.use_audio else 'disabled'})")
     
     def process(
         self,
@@ -188,12 +200,25 @@ class HighlightPipeline:
         
         # Step 5: Aggregate scores
         logger.info("Aggregating scores")
-        aggregated_scores = self.scorer.aggregate_scores(frame_scores)
+        visual_scores = self.scorer.aggregate_scores(frame_scores)
+        
+        # Step 5b: Audio analysis (v2.0)
+        if self.audio_analyzer:
+            logger.info("Analyzing audio for crowd reactions")
+            audio_scores = self.audio_analyzer.get_audio_scores(video_path, timestamps)
+            
+            # Fuse visual and audio scores
+            w_visual = 1.0 - self.config.audio_weight
+            w_audio = self.config.audio_weight
+            aggregated_scores = w_visual * visual_scores + w_audio * audio_scores
+            logger.info(f"Fused audio+visual (weights: {w_visual:.1f}/{w_audio:.1f})")
+        else:
+            aggregated_scores = visual_scores
         
         # Step 6: Apply temporal smoothing
         smoothed_scores = self.scorer.temporal_smoothing(aggregated_scores)
         
-        # Step 7: Select highlights
+        # Step 7: Select highlights (v2.0 uses peak detection)
         logger.info("Selecting highlights")
         highlights = self.selector.select(
             smoothed_scores,

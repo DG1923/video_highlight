@@ -37,13 +37,16 @@ class Highlight:
 @dataclass
 class SelectorConfig:
     """Configuration for highlight selector."""
-    selection_method: Literal["threshold", "top_k", "time_budget"] = "top_k"
-    threshold: float = 0.25  # Minimum score for threshold method
+    selection_method: Literal["threshold", "top_k", "time_budget", "peak"] = "peak"
+    threshold: float = 0.12  # Lowered from 0.25 for v2.0
     top_k: int = 10  # Number of highlights for top_k method
     time_budget: float = 300.0  # Total highlight time in seconds
-    min_duration: float = 2.0  # Minimum highlight duration
-    max_duration: float = 30.0  # Maximum highlight duration
-    merge_gap: float = 2.0  # Merge highlights within this gap
+    min_duration: float = 3.0  # Increased from 2.0
+    max_duration: float = 20.0  # Reduced from 30.0
+    merge_gap: float = 0.5  # Reduced from 2.0 for v2.0
+    # Peak detection parameters (v2.0)
+    peak_distance: int = 30  # Minimum frames between peaks
+    peak_prominence: float = 0.015  # How much peaks stand out
 
 
 class HighlightSelector:
@@ -243,14 +246,109 @@ class HighlightSelector:
             highlights = self.select_by_time_budget(
                 scores, timestamps, prompts, frame_scores
             )
+        elif method == "peak":
+            # v2.0: Peak detection method
+            highlights = self.select_by_peaks(
+                scores, timestamps, prompts, frame_scores
+            )
         else:
             raise ValueError(f"Unknown selection method: {method}")
         
-        # Merge nearby highlights
-        highlights = self.merge_nearby(highlights)
+        # v2.0: Skip merge for peak detection (it's too aggressive)
+        # Peaks are already well-separated by scipy's distance parameter
+        if method != "peak":
+            # Merge nearby highlights
+            highlights = self.merge_nearby(highlights)
+        else:
+            logger.info(f"Skipping merge_nearby for peak detection (already separated)")
         
         # Filter by duration constraints
         highlights = self._filter_by_duration(highlights)
+        
+        return highlights
+    
+    def select_by_peaks(
+        self,
+        scores: np.ndarray,
+        timestamps: List[float],
+        prompts: List[str],
+        frame_scores: np.ndarray,
+    ) -> List[Highlight]:
+        """
+        Select highlights using scipy peak detection (v2.0).
+        
+        This is the improved method that finds multiple distinct highlights
+        by detecting peaks in the score signal.
+        
+        Args:
+            scores: Aggregated scores
+            timestamps: Frame timestamps
+            prompts: Text prompts
+            frame_scores: Per-prompt scores
+            
+        Returns:
+            List of Highlight objects
+        """
+        from scipy.signal import find_peaks as scipy_find_peaks
+        
+        # Find peaks with scipy
+        peak_indices, properties = scipy_find_peaks(
+            scores,
+            distance=self.config.peak_distance,
+            prominence=self.config.peak_prominence,
+            height=self.config.threshold,
+        )
+        
+        if len(peak_indices) == 0:
+            logger.warning(f"No peaks found with threshold={self.config.threshold}, "
+                         f"prominence={self.config.peak_prominence}")
+            return []
+        
+        logger.info(f"Found {len(peak_indices)} peaks (scipy detection)")
+        
+        highlights = []
+        
+        # Fixed window size around peaks (seconds)
+        window_before = 5.0  # 5 seconds before peak
+        window_after = 5.0   # 5 seconds after peak
+        
+        for idx in peak_indices:
+            # Use fixed window around peak instead of expand_segment
+            peak_time = timestamps[idx]
+            
+            # Find start/end indices for fixed window
+            start_time = max(0, peak_time - window_before)
+            end_time = min(timestamps[-1], peak_time + window_after)
+            
+            # Convert back to indices
+            start_idx = next((i for i, t in enumerate(timestamps) if t >= start_time), 0)
+            end_idx = next((i for i, t in enumerate(timestamps) if t >= end_time), len(timestamps) - 1)
+            
+            # Get best prompt for this segment
+            segment_scores = frame_scores[start_idx:end_idx + 1]
+            avg_prompt_scores = np.mean(segment_scores, axis=0)
+            best_prompt_idx = np.argmax(avg_prompt_scores)
+            
+            highlight = Highlight(
+                start_time=timestamps[start_idx],
+                end_time=timestamps[end_idx],
+                score=float(scores[idx]),  # Use peak score
+                matched_prompt=prompts[best_prompt_idx],
+                start_frame=int(start_idx),
+                end_frame=int(end_idx),
+            )
+            
+            highlights.append(highlight)
+        
+        logger.info(f"Created {len(highlights)} highlights with ±{window_before:.0f}s windows")
+        
+        # Sort by score descending, then take top_k
+        highlights.sort(key=lambda h: h.score, reverse=True)
+        if len(highlights) > self.config.top_k:
+            highlights = highlights[:self.config.top_k]
+        
+        # Sort by time for output
+        highlights.sort(key=lambda h: h.start_time)
         
         return highlights
     
@@ -274,10 +372,19 @@ class HighlightSelector:
         
         gap_threshold = gap_threshold or self.config.merge_gap
         
+        logger.info(f"Merging {len(highlights)} highlights with gap_threshold={gap_threshold}s")
+        
         # Sort by start time
         sorted_highlights = sorted(highlights, key=lambda h: h.start_time)
         
+        # DEBUG: Print first few highlights before merge
+        if len(sorted_highlights) > 0:
+            logger.debug(f"First 5 highlights before merge:")
+            for i, h in enumerate(sorted_highlights[:5]):
+                logger.debug(f"  {i+1}. {h.start_time:.1f}s - {h.end_time:.1f}s (score={h.score:.3f})")
+        
         merged = [sorted_highlights[0]]
+        merge_count = 0
         
         for current in sorted_highlights[1:]:
             last = merged[-1]
@@ -286,6 +393,12 @@ class HighlightSelector:
             gap = current.start_time - last.end_time
             
             if gap <= gap_threshold:
+                # DEBUG: Log merge action
+                logger.debug(f"Merging: gap={gap:.1f}s <= {gap_threshold}s "
+                           f"({last.start_time:.1f}-{last.end_time:.1f} + "
+                           f"{current.start_time:.1f}-{current.end_time:.1f})")
+                merge_count += 1
+                
                 # Merge into last highlight
                 merged[-1] = Highlight(
                     start_time=last.start_time,
@@ -297,6 +410,8 @@ class HighlightSelector:
                 )
             else:
                 merged.append(current)
+        
+        logger.info(f"After merge: {len(merged)} highlights ({merge_count} merges performed)")
         
         return merged
     
