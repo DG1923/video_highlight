@@ -1,0 +1,30 @@
+{
+  "video_source": "/home/vlm/code/giap/experiment_stream/video_highlight/input_video.mp4",
+  "video_metadata": {
+    "path": "/home/vlm/code/giap/experiment_stream/video_highlight/input_video.mp4",
+    "duration_seconds": 1538.9333333333334,
+    "fps": 30.0,
+    "resolution": "640x360"
+  },
+  "prompts": [
+    "long tennis rally with many shots",
+    "exciting net exchange",
+    "powerful winning shot",
+    "player celebration",
+    "break point moment"
+  ],
+  "highlights": [
+    {
+      "start_time": 754.0,
+      "end_time": 784.0,
+      "duration": 30.0,
+      "score": 0.2308,
+      "matched_prompt": "long tennis rally with many shots",
+      "start_frame": 0,
+      "end_frame": 1538
+    }
+  ],
+  "processing_time_seconds": 115.0,
+  "total_frames_processed": 1539,
+  "model_used": "openai/clip-vit-large-patch14"
+}
