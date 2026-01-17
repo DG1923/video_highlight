@@ -16,13 +16,7 @@ A CLIP-based video highlight extraction pipeline that identifies key moments in 
 # Create virtual environment (already done with uv)
 uv venv
 source .venv/bin/activate
-uv init
-
-# Install dependencies
-uv add torch transformers pillow opencv-python numpy tqdm
-
-# Optional: YouTube support
-uv add yt-dlp
+uv sync
 ```
 
 ## Quick Start
