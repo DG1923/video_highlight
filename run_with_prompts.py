@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
-Run demo with prompts from file
+Run demo with prompts from file.
 """
+import os
 import sys
 from pathlib import Path
 
 # Read prompts from file
-prompts_file = Path(__file__).parent / "tennis_prompts.txt"
+prompts_filename = os.environ.get("PROMPTS_FILE", "xclip_prompts.txt")
+prompts_file = Path(__file__).parent / prompts_filename
 prompts = []
 
 with open(prompts_file) as f:
@@ -33,6 +35,10 @@ sys.argv = [
     "--top-k", "20",
     "--device", "cuda",
     "--use-audio",
+    "--encoder", "xclip",
+    "--model", "microsoft/xclip-base-patch32",
+    "--clip-frames", "8",
+    "--clip-stride", "4",
     "--output", str(Path(__file__).parent / "output" / "highlights_tennis.json"),
 ]
 

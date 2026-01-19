@@ -1,11 +1,12 @@
 # Video Highlight Pipeline
 
-A CLIP-based video highlight extraction pipeline that identifies key moments in videos using natural language queries.
+An X-CLIP/CLIP-based video highlight extraction pipeline that identifies key moments in videos using natural language queries.
 
 ## Features
 
 - ✅ **Zero-shot highlight detection** - No training required
 - ✅ **Text-guided search** - Find moments matching your text prompts
+- ✅ **Video-aware scoring** - X-CLIP uses short clips instead of single frames
 - ✅ **YouTube support** - Process videos directly from URLs (requires yt-dlp)
 - ✅ **GPU acceleration** - Fast processing with CUDA support
 - ✅ **Configurable** - Customize FPS, thresholds, and output format
@@ -70,11 +71,13 @@ python demo.py \
 ## How It Works
 
 ```
-Video → Frame Extraction → CLIP Vision Encoder → Frame Embeddings
+Video → Frame Extraction → X-CLIP Video Encoder → Clip Embeddings
                                 ↓
-Text Prompts → CLIP Text Encoder → Text Embeddings
+Text Prompts → X-CLIP Text Encoder → Text Embeddings
                                 ↓
-              Cosine Similarity → Frame Scores
+              Cosine Similarity → Clip Scores
+                                ↓
+           Clip-to-Frame Merge → Frame Scores
                                 ↓
            Temporal Aggregation → Smoothed Scores
                                 ↓
@@ -82,12 +85,13 @@ Text Prompts → CLIP Text Encoder → Text Embeddings
 ```
 
 1. **Extract frames** at specified FPS (default: 1 fps)
-2. **Encode frames** using CLIP's vision encoder
-3. **Encode prompts** using CLIP's text encoder  
-4. **Compute similarity** between frame and text embeddings
-5. **Aggregate scores** across prompts (mean/max/top-k)
-6. **Apply smoothing** for temporal consistency
-7. **Select highlights** using threshold, top-k, or time budget
+2. **Encode clips** using X-CLIP's video encoder
+3. **Encode prompts** using X-CLIP's text encoder
+4. **Compute similarity** between clip and text embeddings
+5. **Merge clip scores** back to per-frame scores
+6. **Aggregate scores** across prompts (mean/max/top-k)
+7. **Apply smoothing** for temporal consistency
+8. **Select highlights** using threshold, top-k, or time budget
 
 ## Configuration
 
@@ -99,11 +103,14 @@ config = PipelineConfig(
     sample_fps=1.0,        # Frames per second to sample
     max_frames=None,       # Limit total frames (None = all)
     
-    # CLIP model
-    model_name="openai/clip-vit-large-patch14",
+    # Encoder
+    encoder_type="xclip",  # "xclip" (default) or "clip"
+    model_name="microsoft/xclip-base-patch32",
     device="auto",         # "auto", "cuda", "cpu"
     batch_size=32,
     use_fp16=True,         # FP16 for faster GPU inference
+    clip_num_frames=8,     # Frames per clip (X-CLIP only)
+    clip_stride=4,         # Slide stride in frames (X-CLIP only)
     
     # Scoring
     aggregation_method="top_k",  # "mean", "max", "top_k"
@@ -119,6 +126,12 @@ config = PipelineConfig(
     max_duration=30.0,     # Max highlight length
     merge_gap=2.0,         # Merge nearby highlights
 )
+
+# Use classic CLIP instead of X-CLIP
+# config = PipelineConfig(
+#     encoder_type="clip",
+#     model_name="openai/clip-vit-large-patch14",
+# )
 
 pipeline = HighlightPipeline(config)
 ```
@@ -180,6 +193,7 @@ video_highlight/
 │   ├── pipeline.py           # Main pipeline orchestration
 │   ├── video_loader.py       # Video input/frame extraction
 │   ├── clip_encoder.py       # CLIP model wrapper
+│   ├── xclip_encoder.py      # X-CLIP model wrapper
 │   ├── similarity_scorer.py  # Scoring & aggregation
 │   └── highlight_selector.py # Highlight selection
 ├── demo.py                   # CLI demo script

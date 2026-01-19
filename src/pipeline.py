@@ -8,13 +8,14 @@ import json
 import time
 import logging
 from pathlib import Path
-from typing import List, Dict, Optional, Union
+from typing import List, Dict, Optional, Union, Literal, Tuple
 from dataclasses import dataclass, asdict
 
 import numpy as np
 
 from .video_loader import VideoLoader, VideoMetadata
 from .clip_encoder import CLIPEncoder, EncoderConfig
+from .xclip_encoder import XCLIPEncoder, XCLIPEncoderConfig
 from .similarity_scorer import SimilarityScorer, ScorerConfig
 from .highlight_selector import HighlightSelector, SelectorConfig, Highlight
 from .audio_analyzer import AudioAnalyzer
@@ -30,10 +31,13 @@ class PipelineConfig:
     max_frames: Optional[int] = None
     
     # Encoder settings
-    model_name: str = "openai/clip-vit-large-patch14"
+    encoder_type: Literal["clip", "xclip"] = "xclip"
+    model_name: str = "microsoft/xclip-base-patch32"
     device: str = "auto"
     batch_size: int = 32
     use_fp16: bool = True
+    clip_num_frames: int = 8
+    clip_stride: int = 4
     
     # Scorer settings
     aggregation_method: str = "top_k"
@@ -83,7 +87,7 @@ class PipelineResult:
 
 class HighlightPipeline:
     """
-    Main pipeline for extracting video highlights using CLIP.
+    Main pipeline for extracting video highlights using CLIP/X-CLIP.
     
     Example:
         >>> pipeline = HighlightPipeline()
@@ -106,13 +110,22 @@ class HighlightPipeline:
         # Initialize components
         self.video_loader = VideoLoader()
         
-        encoder_config = EncoderConfig(
-            model_name=self.config.model_name,
-            device=self.config.device,
-            batch_size=self.config.batch_size,
-            use_fp16=self.config.use_fp16,
-        )
-        self.encoder = CLIPEncoder(encoder_config)
+        if self.config.encoder_type == "xclip":
+            encoder_config = XCLIPEncoderConfig(
+                model_name=self.config.model_name,
+                device=self.config.device,
+                batch_size=self.config.batch_size,
+                use_fp16=self.config.use_fp16,
+            )
+            self.encoder = XCLIPEncoder(encoder_config)
+        else:
+            encoder_config = EncoderConfig(
+                model_name=self.config.model_name,
+                device=self.config.device,
+                batch_size=self.config.batch_size,
+                use_fp16=self.config.use_fp16,
+            )
+            self.encoder = CLIPEncoder(encoder_config)
         
         scorer_config = ScorerConfig(
             aggregation_method=self.config.aggregation_method,
@@ -137,7 +150,10 @@ class HighlightPipeline:
         # Audio analyzer (v2.0)
         self.audio_analyzer = AudioAnalyzer() if self.config.use_audio else None
         
-        logger.info(f"Highlight pipeline initialized (audio={'enabled' if self.config.use_audio else 'disabled'})")
+        logger.info(
+            "Highlight pipeline initialized "
+            f"(encoder={self.config.encoder_type}, audio={'enabled' if self.config.use_audio else 'disabled'})"
+        )
     
     def process(
         self,
@@ -196,7 +212,17 @@ class HighlightPipeline:
         
         # Step 4: Encode frames and compute similarity
         logger.info("Encoding frames and computing similarity")
-        frame_scores = self.encoder.score_images(frames, prompts)
+        if self.config.encoder_type == "xclip":
+            clips, clip_indices = self._build_clips(frames)
+            logger.info(f"Built {len(clips)} clips from {len(frames)} frames")
+            clip_embeddings = self.encoder.encode_videos(clips)
+            clip_similarity = self.encoder.compute_similarity(clip_embeddings, text_embeddings)
+            clip_scores = clip_similarity.cpu().numpy()
+            frame_scores = self._expand_clip_scores(clip_scores, clip_indices, len(frames))
+        else:
+            image_embeddings = self.encoder.encode_images(frames)
+            frame_similarity = self.encoder.compute_similarity(image_embeddings, text_embeddings)
+            frame_scores = frame_similarity.cpu().numpy()
         
         # Step 5: Aggregate scores
         logger.info("Aggregating scores")
@@ -248,6 +274,78 @@ class HighlightPipeline:
         )
         
         return result
+
+    def _build_clips(
+        self,
+        frames: List[np.ndarray],
+    ) -> Tuple[List[List[np.ndarray]], List[Tuple[int, int]]]:
+        """
+        Build sliding window clips from extracted frames.
+
+        Returns:
+            Tuple of (clips, clip_indices) where clip_indices are (start, end) frame indices.
+        """
+        clip_len = max(1, int(self.config.clip_num_frames))
+        clip_stride = max(1, int(self.config.clip_stride))
+        num_frames = len(frames)
+
+        if num_frames == 0:
+            return [], []
+
+        if num_frames <= clip_len:
+            return [frames], [(0, num_frames - 1)]
+
+        clips: List[List[np.ndarray]] = []
+        clip_indices: List[Tuple[int, int]] = []
+
+        for start_idx in range(0, num_frames - clip_len + 1, clip_stride):
+            end_idx = start_idx + clip_len - 1
+            clips.append(frames[start_idx:start_idx + clip_len])
+            clip_indices.append((start_idx, end_idx))
+
+        # Ensure tail coverage
+        if clip_indices:
+            last_end = clip_indices[-1][1]
+            if last_end < num_frames - 1:
+                start_idx = max(0, num_frames - clip_len)
+                end_idx = num_frames - 1
+                if clip_indices[-1][0] != start_idx:
+                    clips.append(frames[start_idx:start_idx + clip_len])
+                    clip_indices.append((start_idx, end_idx))
+
+        return clips, clip_indices
+
+    def _expand_clip_scores(
+        self,
+        clip_scores: np.ndarray,
+        clip_indices: List[Tuple[int, int]],
+        num_frames: int,
+    ) -> np.ndarray:
+        """
+        Expand clip-level scores to per-frame scores by averaging overlaps.
+        """
+        if num_frames == 0:
+            return np.zeros((0, clip_scores.shape[1] if clip_scores.size else 0), dtype=np.float32)
+
+        num_prompts = clip_scores.shape[1] if clip_scores.size else 0
+        frame_scores = np.zeros((num_frames, num_prompts), dtype=np.float32)
+        counts = np.zeros(num_frames, dtype=np.int32)
+
+        for score, (start_idx, end_idx) in zip(clip_scores, clip_indices):
+            frame_scores[start_idx:end_idx + 1] += score
+            counts[start_idx:end_idx + 1] += 1
+
+        zero_mask = counts == 0
+        if np.any(zero_mask):
+            logger.warning("Some frames were not covered by any clip; leaving their scores at 0.")
+            counts = counts.astype(np.float32)
+            counts[zero_mask] = 1.0
+        else:
+            counts = counts.astype(np.float32)
+
+        frame_scores = frame_scores / counts[:, None]
+
+        return frame_scores
     
     def process_batch(
         self,

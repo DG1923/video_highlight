@@ -31,7 +31,7 @@ def setup_logging(verbose: bool = False):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Extract video highlights using CLIP-based analysis",
+        description="Extract video highlights using X-CLIP/CLIP-based analysis",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -86,8 +86,26 @@ Examples:
     )
     parser.add_argument(
         "--model",
-        default="openai/clip-vit-large-patch14",
-        help="CLIP model to use (default: openai/clip-vit-large-patch14)"
+        default="microsoft/xclip-base-patch32",
+        help="Model to use (default: microsoft/xclip-base-patch32)"
+    )
+    parser.add_argument(
+        "--encoder",
+        default="xclip",
+        choices=["clip", "xclip"],
+        help="Encoder type to use (default: xclip)"
+    )
+    parser.add_argument(
+        "--clip-frames",
+        type=int,
+        default=8,
+        help="Frames per clip for X-CLIP (default: 8)"
+    )
+    parser.add_argument(
+        "--clip-stride",
+        type=int,
+        default=4,
+        help="Stride between clips for X-CLIP (default: 4)"
     )
     parser.add_argument(
         "--device",
@@ -108,8 +126,11 @@ Examples:
     # Create config with v2.0 defaults
     config = PipelineConfig(
         sample_fps=args.fps,
+        encoder_type=args.encoder,
         model_name=args.model,
         device=args.device,
+        clip_num_frames=args.clip_frames,
+        clip_stride=args.clip_stride,
         selection_method="peak",  # v2.0: use peak detection
         selector_top_k=args.top_k,
         threshold=args.threshold,
@@ -122,7 +143,7 @@ Examples:
     print(f"Video: {args.video}")
     print(f"Prompts: {args.prompts}")
     print(f"Settings: {args.fps} fps, top-{args.top_k}, threshold={args.threshold}")
-    print(f"Model: {args.model}")
+    print(f"Model: {args.model} ({args.encoder})")
     print(f"=" * 50)
     
     try:

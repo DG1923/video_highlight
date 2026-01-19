@@ -1,0 +1,22 @@
+# X-CLIP prompt set for tennis highlight detection (clip-level)
+long rally with many shots
+short intense rally with fast exchanges
+baseline rally with heavy topspin
+fast net exchange with quick volleys
+player sprinting for a wide ball
+defensive scramble and recovery
+powerful serve and ace
+aggressive return winner
+volley winner at the net
+overhead smash winner
+drop shot followed by sprint
+lob shot and overhead finish
+passing shot winner on the run
+backhand winner down the line
+forehand winner inside out
+break point rally
+match point conversion
+deuce point with long exchange
+player celebration after winning point
+crowd cheering loudly after point
+momentum shift with multiple winners
