@@ -25,9 +25,27 @@ class AudioAnalyzer:
     to avoid TensorFlow dependency issues.
     """
     
-    def __init__(self, sample_rate: int = 16000):
+    def __init__(
+        self,
+        sample_rate: int = 16000,
+        use_panns: bool = False,
+        panns_weight: float = 0.5,
+        device: str = "cuda",
+    ):
+        """Initialize AudioAnalyzer with optional PANNs support.
+        
+        Args:
+            sample_rate: Sample rate for librosa (16kHz)
+            use_panns: Enable PANNs semantic event detection
+            panns_weight: Weight for PANNs scores in hybrid mode (0-1)
+            device: Device for PANNs ('cuda' or 'cpu')
+        """
         self.sample_rate = sample_rate
+        self.use_panns = use_panns
+        self.panns_weight = panns_weight
+        self.device = device
         self._librosa = None
+        self._panns = None
     
     def _get_librosa(self):
         """Lazy import librosa."""
@@ -38,6 +56,14 @@ class AudioAnalyzer:
             except ImportError:
                 raise ImportError("librosa is required. Install with: uv add librosa")
         return self._librosa
+    
+    def _get_panns(self):
+        """Lazy load PANNs analyzer."""
+        if self._panns is None:
+            from .panns_audio_analyzer import PANNsAudioAnalyzer
+            self._panns = PANNsAudioAnalyzer(device=self.device)
+            logger.info(f"PANNs analyzer initialized on {self.device}")
+        return self._panns
         
     def extract_audio(self, video_path: str) -> Tuple[np.ndarray, int]:
         """
@@ -155,17 +181,26 @@ class AudioAnalyzer:
         """
         Detect high-energy audio moments that may indicate highlights.
         
-        Combines RMS energy and spectral contrast to detect crowd reactions.
+        If use_panns=True, uses hybrid mode combining:
+        - Librosa: Energy/spectral analysis (fast, general)
+        - PANNs: Semantic event detection (accurate, sport-specific)
         
         Args:
             video_path: Path to video file
             window_size: Window size in seconds for smoothing
-            energy_weight: Weight for energy feature
-            contrast_weight: Weight for spectral contrast
+            energy_weight: Weight for energy feature (librosa only)
+            contrast_weight: Weight for spectral contrast (librosa only)
             
         Returns:
             List of dicts with timestamp and audio_score
         """
+        if self.use_panns:
+            # Hybrid mode: librosa + PANNs
+            logger.info("Using hybrid librosa + PANNs audio analysis")
+            return self._detect_hybrid(video_path, window_size)
+        else:
+            # Librosa-only mode (original implementation)
+            logger.info("Using librosa-only audio analysis")
         # Extract audio
         audio, sr = self.extract_audio(video_path)
         
@@ -193,6 +228,79 @@ class AudioAnalyzer:
         ]
         
         logger.info(f"Computed audio scores for {len(results)} time points")
+        return results
+    
+    def _detect_hybrid(
+        self,
+        video_path: str,
+        window_size: float = 2.0,
+    ) -> List[Dict]:
+        """
+        Hybrid detection using both librosa and PANNs.
+        
+        Args:
+            video_path: Path to video file
+            window_size: Window size for librosa smoothing
+            
+        Returns:
+            List of dicts with timestamp and audio_score
+        """
+        # Get librosa scores (fast, general energy)
+        audio, sr = self.extract_audio(video_path)
+        hop_length = 512
+        
+        energy, energy_times = self.compute_energy_profile(audio, sr, hop_length)
+        contrast, contrast_times = self.compute_spectral_contrast(audio, sr, hop_length)
+        
+        # Combine librosa features
+        librosa_scores = 0.6 * energy + 0.4 * contrast
+        
+        # Apply smoothing
+        window_frames = int(window_size * sr / hop_length)
+        if window_frames > 1:
+            kernel = np.ones(window_frames) / window_frames
+            librosa_scores = np.convolve(librosa_scores, kernel, mode='same')
+        
+        # Normalize
+        librosa_scores = (librosa_scores - librosa_scores.min()) / (
+            librosa_scores.max() - librosa_scores.min() + 1e-8
+        )
+        
+        # Get PANNs scores (semantic event detection)
+        panns = self._get_panns()
+        panns_events = panns.detect_events(video_path, window_size=10.0)
+        
+        # Extract PANNs timestamps and combined scores
+        panns_times = np.array([e["timestamp"] for e in panns_events])
+        panns_scores = np.array([
+            panns.get_combined_score({
+                k: v for k, v in e.items() if k != "timestamp"
+            })
+            for e in panns_events
+        ])
+        
+        # Interpolate PANNs scores to librosa timeline
+        panns_aligned = np.interp(energy_times, panns_times, panns_scores)
+        
+        # Fuse librosa and PANNs scores
+        w_librosa = 1.0 - self.panns_weight
+        w_panns = self.panns_weight
+        
+        combined = w_librosa * librosa_scores + w_panns * panns_aligned
+        
+        # Normalize final scores
+        combined = (combined - combined.min()) / (combined.max() - combined.min() + 1e-8)
+        
+        results = [
+            {"timestamp": float(t), "audio_score": float(s)}
+            for t, s in zip(energy_times, combined)
+        ]
+        
+        logger.info(
+            f"Hybrid audio analysis: librosa_weight={w_librosa:.1f}, "
+            f"panns_weight={w_panns:.1f}, {len(results)} time points"
+        )
+        
         return results
     
     def get_audio_scores(

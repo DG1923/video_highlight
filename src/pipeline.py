@@ -58,6 +58,11 @@ class PipelineConfig:
     # Audio analysis (v2.0)
     use_audio: bool = False  # Enable audio analysis
     audio_weight: float = 0.3  # Audio fusion weight (0.3 = 30% audio, 70% visual)
+    
+    # PANNs settings (v3.0)
+    use_panns: bool = False  # Enable PANNs semantic audio analysis
+    panns_weight: float = 0.5  # PANNs weight in hybrid mode (0.5 = 50% PANNs, 50% librosa)
+    panns_device: str = "cuda"  # Device for PANNs inference
 
 
 @dataclass
@@ -147,12 +152,20 @@ class HighlightPipeline:
         )
         self.selector = HighlightSelector(selector_config)
         
-        # Audio analyzer (v2.0)
-        self.audio_analyzer = AudioAnalyzer() if self.config.use_audio else None
+        # Audio analyzer (v2.0/v3.0)
+        if self.config.use_audio:
+            self.audio_analyzer = AudioAnalyzer(
+                use_panns=self.config.use_panns,
+                panns_weight=self.config.panns_weight,
+                device=self.config.panns_device,
+            )
+        else:
+            self.audio_analyzer = None
         
         logger.info(
-            "Highlight pipeline initialized "
-            f"(encoder={self.config.encoder_type}, audio={'enabled' if self.config.use_audio else 'disabled'})"
+            "Highlight pipeline initialized ("
+            f"encoder={self.config.encoder_type}, "
+            f"audio={'hybrid PANNs+librosa' if self.config.use_panns else ('librosa' if self.config.use_audio else 'disabled')})"
         )
     
     def process(

@@ -12,7 +12,11 @@ from pathlib import Path
 from typing import List, Dict
 import sys
 
-from moviepy.editor import VideoFileClip, concatenate_videoclips
+try:
+    from moviepy.editor import VideoFileClip, concatenate_videoclips
+except ImportError:
+    from moviepy.video.io.VideoFileClip import VideoFileClip
+    from moviepy.video.compositing.CompositeVideoClip import concatenate_videoclips
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -60,7 +64,14 @@ def cut_and_merge_highlights(
         
         # Apply fade effects if requested
         if fade_duration > 0:
-            clip = clip.fadein(fade_duration).fadeout(fade_duration)
+            try:
+                from moviepy.video.fx.fadein import fadein
+                from moviepy.video.fx.fadeout import fadeout
+                clip = fadein(clip, fade_duration)
+                clip = fadeout(clip, fade_duration)
+            except:
+                # Skip fades if not available
+                pass
         
         clips.append(clip)
     
