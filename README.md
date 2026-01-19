@@ -205,8 +205,27 @@ video_highlight/
 
 - Python 3.10+
 - PyTorch 2.0+
+- `librosa` (for audio analysis)
+- `torch-vggish-yamnet` (for crowd detection, optional but recommended)
 - CUDA (optional, for GPU acceleration)
 - ~8GB disk space for CLIP model
+
+## Audio Analysis Feature
+
+The pipeline now supports hybrid audio analysis using **Librosa** (energy/spectral) and **PyTorch YAMNet** (event detection).
+
+- **Librosa**: Fast, lightweight energy-based detection.
+- **YAMNet**: Semantic detection of "Crowd", "Cheering", "Applause".
+- **Hybrid**: Combines both for best accuracy.
+
+Enable in config:
+```python
+config = PipelineConfig(
+    use_audio=True,
+    use_yamnet=True,  # Uses torch-vggish-yamnet (no TensorFlow!)
+    audio_weight=0.3,
+)
+```
 
 ## License
 
