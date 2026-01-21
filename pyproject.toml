@@ -19,6 +19,7 @@ dependencies = [
     "torchvision",
     "tqdm>=4.67.1",
     "transformers>=4.57.5",
+    "yt-dlp>=2025.12.8",
 ]
 
 [[tool.uv.index]]
