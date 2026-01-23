@@ -61,7 +61,7 @@ class VideoLoader:
         ]
         return any(pattern in source.lower() for pattern in youtube_patterns)
 
-    def download_youtube(self, url: str) -> str:
+    def download_youtube(self, url: str, max_height: int = 360) -> str:
         """
         Download YouTube video using yt-dlp.
 
@@ -79,19 +79,24 @@ class VideoLoader:
             )
 
         output_template = str(self.temp_dir / "%(id)s.%(ext)s")
+        format_selector = (
+            f"best[height<={max_height}][ext=mp4]/best[height<={max_height}]/best"
+        )
 
         ydl_opts = {
-            "format": "best[ext=mp4]/best",
+            "format": format_selector,
             "outtmpl": output_template,
             "quiet": True,
             "no_warnings": True,
+            "retries": 3,
         }
 
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=True)
-            video_id = info["id"]
-            ext = info.get("ext", "mp4")
-            return str(self.temp_dir / f"{video_id}.{ext}")
+            video_path = Path(ydl.prepare_filename(info))
+            if not video_path.exists() or video_path.stat().st_size == 0:
+                raise ValueError("The downloaded file is empty")
+            return str(video_path)
 
     def load_video(self, source: str) -> str:
         """
