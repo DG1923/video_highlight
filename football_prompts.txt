@@ -1,0 +1,143 @@
+# Football/Soccer Highlight Prompts
+# Comprehensive prompts for detecting football match events
+
+# ============================================
+# GOAL-RELATED EVENTS (Highest Priority)
+# ============================================
+goal scored with celebration
+player scoring a goal
+ball crossing the goal line
+goalkeeper diving but missing the ball
+header goal into the net
+penalty kick goal
+free kick goal curving into corner
+long range shot goal
+tap-in goal from close range
+bicycle kick goal
+volley goal
+own goal
+goalkeeper own goal
+
+# ============================================
+# GOAL ATTEMPTS & SAVES
+# ============================================
+shot on target
+goalkeeper making a save
+goalkeeper diving save
+goalkeeper fingertip save
+shot hitting the crossbar
+shot hitting the post
+goal line clearance
+header attempt on goal
+blocked shot
+player missing open goal
+one on one with goalkeeper
+
+# ============================================
+# SET PIECES
+# ============================================
+corner kick being taken
+free kick being taken
+penalty kick being taken
+penalty saved by goalkeeper
+penalty missed
+throw-in near opponent box
+goal kick
+
+# ============================================
+# FOULS & DISCIPLINARY
+# ============================================
+player receiving yellow card
+player receiving red card
+referee showing card
+dangerous tackle
+sliding tackle foul
+handball
+player arguing with referee
+player protesting decision
+players pushing each other
+fight between players
+confrontation between teams
+
+# ============================================
+# REFEREE DECISIONS
+# ============================================
+VAR review on screen
+referee pointing to penalty spot
+referee signaling offside
+referee blowing whistle
+referee calling foul
+referee disallowing goal
+
+# ============================================
+# OFFENSIVE PLAYS
+# ============================================
+through ball pass
+player dribbling past defender
+skill move past opponent
+one-two passing combination
+counter attack with speed
+fast break opportunity
+cross into the box
+player running with ball
+striker receiving ball in box
+winger cutting inside
+
+# ============================================
+# DEFENSIVE PLAYS
+# ============================================
+defender making tackle
+clearance from defense
+goalkeeper catching cross
+goalkeeper punching ball away
+offside trap
+defensive wall for free kick
+last ditch tackle
+interception by defender
+
+# ============================================
+# CELEBRATIONS & EMOTIONS
+# ============================================
+players celebrating goal
+team group celebration
+player sliding on knees
+player removing shirt
+fans cheering in stadium
+fans jumping and celebrating
+player pointing to sky
+player hugging teammates
+sad fans after conceding goal
+manager celebrating on touchline
+
+# ============================================
+# SUBSTITUTIONS & BREAKS
+# ============================================
+player being substituted
+injured player on ground
+medical staff running onto pitch
+stretcher coming on field
+water break
+players walking off for halftime
+
+# ============================================
+# MATCH MOMENTS
+# ============================================
+kickoff at center circle
+final whistle blown
+extra time winner
+last minute goal
+injury time goal
+decisive moment
+momentum shift
+comeback goal
+equalizer goal
+winning goal
+
+# ============================================
+# CROWD & ATMOSPHERE
+# ============================================
+crowd roaring after goal
+stadium erupting in celebration
+fans singing and chanting
+tense atmosphere in stadium
+quiet crowd after miss

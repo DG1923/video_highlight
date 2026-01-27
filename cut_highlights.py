@@ -66,7 +66,7 @@ def cut_and_merge_highlights(
             f"Cutting highlight {i + 1}: {start:.1f}s - {end:.1f}s ({h.get('matched_prompt', 'N/A')})"
         )
 
-        clip = video.subclip(start, end)
+        clip = video.subclipped(start, end)
 
         # Apply fade effects if requested
         if fade_duration > 0:

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 # Read prompts from file
-prompts_filename = os.environ.get("PROMPTS_FILE", "xclip_prompts.txt")
+prompts_filename = os.environ.get("PROMPTS_FILE", "football_prompts.txt")
 prompts_file = Path(__file__).parent / prompts_filename
 prompts = []
 
@@ -29,10 +29,10 @@ import argparse
 # Override sys.argv
 sys.argv = [
     "demo.py",
-    "--video", str(Path(__file__).parent / "input_video.mp4"),
+    "--video", "https://www.youtube.com/watch?v=qTnEf8Xi13I",
     "--prompts", *prompts[:20],  # Limit to first 20 prompts
     "--fps", "1",
-    "--top-k", "20",
+    "--top-k", "50",
     "--device", "cuda",
     "--use-audio",
     "--encoder", "xclip",
